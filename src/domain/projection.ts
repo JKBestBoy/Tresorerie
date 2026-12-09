@@ -277,8 +277,7 @@ export function project(
     if (i === 0) {
       // Mois en cours : on montre le mois entier. Début de mois (connu ou reconstitué)
       // + tout ce qui est passé + écart non prévu = solde saisi ; puis ce qui reste à venir.
-      // Un montant inversé (ex. remboursement) est toujours compté en plus du solde saisi ; le cocher sert de repère
-      const passed = details.filter((l) => l.settled && !l.reversed).reduce((s, l) => s + l.amount, 0)
+      const passed = details.filter((l) => l.settled).reduce((s, l) => s + l.amount, 0)
       const known = plan.monthStart?.month === m ? plan.monthStart.amount : undefined
       opening = known ?? plan.startingCapital.amount - passed
       const gap = plan.startingCapital.amount - opening - passed
@@ -289,8 +288,7 @@ export function project(
       }
     } else {
       for (const l of details) {
-        // Les lignes cochées sont déjà passées, sauf un montant inversé : toujours compté (cocher = simple repère)
-        if (l.settled && !l.reversed) continue
+        if (l.settled) continue
         if (l.amount >= 0) incomes += l.amount
         else outflows += -l.amount
       }
@@ -307,6 +305,7 @@ export function project(
       outflows,
       net: incomes - outflows,
       closing: balance,
+      expectedRefunds: details.filter((l) => l.reversed && !l.settled && l.amount > 0).reduce((s, l) => s + l.amount, 0),
       details,
       plannedMarkers: markers.get(m) ?? [],
     })

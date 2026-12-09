@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Circle, ArrowDownLeft, ArrowUpRight, CalendarClock, CheckCircle2, ChevronDown, PencilLine, RefreshCw, TrendingUp, Pencil } from 'lucide-react'
 import { investmentsSummary } from '../domain/investments'
 import type { useQuotes } from '../sync/quotes'
@@ -388,9 +388,14 @@ function DetailLine({
   const [text, setText] = useState(flowAmountText(d.amount, isExpense))
   const value = parseFlowAmount(text, isExpense)
   const changed = d.planned !== undefined
-  // Montant inversé (ex. remboursement) : toujours compté, la coche est un simple repère
-  const counted = d.reversed || !d.settled
-  const color = !counted ? 'text-muted' : d.amount >= 0 ? 'text-pos' : 'text-neg'
+  const color = d.settled ? 'text-muted' : d.amount >= 0 ? 'text-pos' : 'text-neg'
+  // Rappel juste après avoir coché : la ligne est alors considérée comme déjà dans le solde saisi
+  const [justChecked, setJustChecked] = useState(false)
+  useEffect(() => {
+    if (!justChecked) return
+    const t = setTimeout(() => setJustChecked(false), 9000)
+    return () => clearTimeout(t)
+  }, [justChecked])
 
   if (editing) {
     const done = (amount: Cents | null) => {
@@ -448,12 +453,16 @@ function DetailLine({
   }
 
   return (
+    <div>
     <div className="-mx-2 flex items-center gap-1 rounded-lg px-1 transition hover:bg-surface">
       <button
         type="button"
         aria-pressed={d.settled}
         aria-label={`${d.settled ? 'Décocher' : 'Cocher'} ${d.label}`}
-        onClick={() => onToggle(d.sourceId)}
+        onClick={() => {
+          setJustChecked(!d.settled)
+          onToggle(d.sourceId)
+        }}
         className="flex min-w-0 flex-1 items-center gap-3 py-1.5 pl-1 text-left"
       >
         {d.settled ? (
@@ -461,7 +470,7 @@ function DetailLine({
         ) : (
           <Circle size={19} className="shrink-0 text-muted/50" strokeWidth={2.2} />
         )}
-        <span className={`min-w-0 flex-1 truncate ${d.settled && !d.reversed ? 'text-muted line-through' : ''}`}>{d.label || 'Sans nom'}</span>
+        <span className={`min-w-0 flex-1 truncate ${d.settled ? 'text-muted line-through' : ''}`}>{d.label || 'Sans nom'}</span>
       </button>
       <button
         type="button"
@@ -473,7 +482,7 @@ function DetailLine({
         className="num flex shrink-0 flex-col items-end rounded-md px-1.5 py-1 hover:bg-surface-2"
       >
         <span className="flex items-center gap-1">
-          <span className={`font-semibold ${color} ${d.settled && !d.reversed ? 'line-through' : ''} ${changed ? 'underline decoration-dotted underline-offset-4' : ''}`}>
+          <span className={`font-semibold ${color} ${d.settled ? 'line-through' : ''} ${changed ? 'underline decoration-dotted underline-offset-4' : ''}`}>
             {signedExact(d.amount)}
           </span>
           <Pencil size={11} className="shrink-0 text-muted/60" aria-hidden />
@@ -481,6 +490,21 @@ function DetailLine({
         {changed && <span className="text-[10px] leading-tight text-muted">prévu {formatEuros(Math.abs(d.planned!))}</span>}
       </button>
     </div>
+    {justChecked && d.settled && (
+      <p role="status" className="mb-1.5 ml-8 rounded-lg bg-accent/10 px-2 py-1 text-[11px] font-semibold text-accent">
+        {d.amount >= 0 ? 'Reçu' : 'Payé'} : pensez à mettre votre solde à jour (« Mettre à jour » en haut), sinon ce montant ne sera plus compté.
+      </p>
+    )}
+    </div>
+  )
+}
+
+function RefundsNote({ amount }: { amount: Cents }) {
+  if (amount <= 0) return null
+  return (
+    <p className="py-1.5 text-xs text-muted">
+      Dont remboursements attendus : <span className="num font-semibold text-pos">{signedExact(amount)}</span>
+    </p>
   )
 }
 
@@ -633,6 +657,11 @@ function MonthCard({
               )}
             </li>
           ))}
+          {r.expectedRefunds > 0 && (
+            <li>
+              <RefundsNote amount={r.expectedRefunds} />
+            </li>
+          )}
         </ul>
       )}
     </details>
@@ -732,6 +761,11 @@ function MonthTable({
                             )}
                           </li>
                         ))}
+                        {r.expectedRefunds > 0 && (
+                          <li className="col-span-2">
+                            <RefundsNote amount={r.expectedRefunds} />
+                          </li>
+                        )}
                       </ul>
                     </td>
                   </tr>

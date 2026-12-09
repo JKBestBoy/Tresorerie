@@ -178,7 +178,8 @@ export interface FlowLine {
   planned?: Cents
   /**
    * Montant saisi dans le sens inverse (ex. « +20 » sur une dépense = remboursement).
-   * Il est toujours compté ; le cocher sert seulement de repère (« reçu »).
+   * Comme toute ligne : pas coché = attendu (compté dans les prévisions),
+   * coché = reçu et déjà dans le solde saisi.
    */
   reversed?: boolean
 }
@@ -196,6 +197,8 @@ export interface MonthRow {
   net: Cents
   closing: Cents
   details: FlowLine[]
+  /** Montants « + » saisis sur des dépenses (remboursements…) pas encore cochés : déjà comptés dans le solde prévu */
+  expectedRefunds: Cents
   /** Libellés des grosses dépenses dont une échéance tombe ce mois-ci */
   plannedMarkers: string[]
 }
