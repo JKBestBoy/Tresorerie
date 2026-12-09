@@ -388,8 +388,8 @@ function DetailLine({
   const [text, setText] = useState(flowAmountText(d.amount, isExpense))
   const value = parseFlowAmount(text, isExpense)
   const changed = d.planned !== undefined
-  // Montant inversé (ex. remboursement) : en attente tant qu'il n'est pas coché, puis compté
-  const counted = d.reversed ? d.settled : !d.settled
+  // Montant inversé (ex. remboursement) : toujours compté, la coche est un simple repère
+  const counted = d.reversed || !d.settled
   const color = !counted ? 'text-muted' : d.amount >= 0 ? 'text-pos' : 'text-neg'
 
   if (editing) {
@@ -461,7 +461,7 @@ function DetailLine({
         ) : (
           <Circle size={19} className="shrink-0 text-muted/50" strokeWidth={2.2} />
         )}
-        <span className={`min-w-0 flex-1 truncate ${d.settled ? 'text-muted line-through' : ''}`}>{d.label || 'Sans nom'}</span>
+        <span className={`min-w-0 flex-1 truncate ${d.settled && !d.reversed ? 'text-muted line-through' : ''}`}>{d.label || 'Sans nom'}</span>
       </button>
       <button
         type="button"
@@ -478,11 +478,7 @@ function DetailLine({
           </span>
           <Pencil size={11} className="shrink-0 text-muted/60" aria-hidden />
         </span>
-        {d.reversed && !d.settled ? (
-          <span className="text-[10px] leading-tight text-muted">cochez quand reçu</span>
-        ) : (
-          changed && <span className="text-[10px] leading-tight text-muted">prévu {formatEuros(Math.abs(d.planned!))}</span>
-        )}
+        {changed && <span className="text-[10px] leading-tight text-muted">prévu {formatEuros(Math.abs(d.planned!))}</span>}
       </button>
     </div>
   )

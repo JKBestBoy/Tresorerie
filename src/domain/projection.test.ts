@@ -170,18 +170,19 @@ describe('projection', () => {
   it('montant réel inversé : +20 € sur une dépense = 20 € qui rentrent', () => {
     const p = plan({ fixedExpenses: [{ id: 'c', label: 'Eau', monthlyAmount: 1500, startMonth: null, endMonth: null }] })
     const p2 = setActual(p, '2026-12', 'c', parseFlowAmount('+20', true))
-    // Pas coché : en attente, pas compté
+    // Compté, coché ou non : cocher ne change rien aux totaux
     let rows = project(p2, [], NOW)
     expect(rows[1].details[0]).toMatchObject({ amount: 2000, planned: -1500, reversed: true })
-    expect(rows[1]).toMatchObject({ incomes: 0, outflows: 0 })
-    // Coché : les 20 € s'ajoutent
+    expect(rows[1]).toMatchObject({ incomes: 2000, outflows: 0 })
     rows = project(toggleSettled(p2, '2026-12', 'c'), [], NOW)
     expect(rows[1]).toMatchObject({ incomes: 2000, outflows: 0 })
-    // Mois en cours : coché = ajouté au solde saisi, pas absorbé par l'écart
-    const p3 = toggleSettled(setActual(p, '2026-11', 'c', -2000), '2026-11', 'c')
-    const r0 = project(p3, [], NOW)[0]
-    expect(r0.details.find((d) => d.kind === 'gap')).toBeUndefined()
-    expect(r0.closing).toBe(p3.startingCapital.amount + 2000)
+    // Mois en cours : ajouté au solde saisi, coché ou non, jamais absorbé par l'écart
+    const p3 = setActual(p, '2026-11', 'c', -2000)
+    for (const q of [p3, toggleSettled(p3, '2026-11', 'c')]) {
+      const r0 = project(q, [], NOW)[0]
+      expect(r0.details.find((d) => d.kind === 'gap')).toBeUndefined()
+      expect(r0.closing).toBe(q.startingCapital.amount + 2000)
+    }
     expect(parseFlowAmount('20', true)).toBe(2000)
     expect(parseFlowAmount('−5', false)).toBe(-500)
     expect(parseFlowAmount('+abc', true)).toBeNull()

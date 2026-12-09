@@ -178,7 +178,7 @@ export interface FlowLine {
   planned?: Cents
   /**
    * Montant saisi dans le sens inverse (ex. « +20 » sur une dépense = remboursement).
-   * Il n'est compté qu'une fois coché, et s'ajoute alors au solde.
+   * Il est toujours compté ; le cocher sert seulement de repère (« reçu »).
    */
   reversed?: boolean
 }
