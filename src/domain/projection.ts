@@ -117,12 +117,16 @@ export function withNewBalance(plan: Plan, amount: number, date: string): Plan {
   }
 }
 
-/** Corrige (ou remet au prévu avec `null`) le montant réel d'un flux pour un mois. */
+/**
+ * Corrige (ou remet au prévu avec `null`) le montant réel d'un flux pour un mois.
+ * Le montant est dans le sens du flux : positif = sens normal (une dépense qui sort,
+ * un revenu qui rentre), négatif = sens inverse (ex. une dépense remboursée : +20 € qui rentrent).
+ */
 export function setActual(plan: Plan, month: MonthKey, id: string, amount: Cents | null): Plan {
   const actuals = { ...(plan.actuals ?? {}) }
   const k = paidKey(month, id)
   if (amount === null) delete actuals[k]
-  else actuals[k] = Math.max(0, Math.round(amount))
+  else actuals[k] = Math.round(amount)
   return { ...plan, actuals }
 }
 

@@ -6,10 +6,10 @@ import { NewMonthCard } from './Pointage'
 import { BalanceUpdate } from './BalanceUpdate'
 import { Help } from './Help'
 import { BalanceChart } from './BalanceChart'
-import { MoneyInput } from './inputs'
+import { MoneyInput, inputClass } from './inputs'
 import { setActual, setOpening, startMonthOf, toggleSettled } from '../domain/projection'
 import { cushionReport, freeToSpend } from '../domain/analysis'
-import { formatEuros } from '../domain/money'
+import { flowAmountText, formatEuros, parseFlowAmount } from '../domain/money'
 import { monthLabel, monthOf } from '../domain/month'
 import { project } from '../domain/projection'
 import type { Cents, MonthRow, Plan } from '../domain/types'
@@ -383,7 +383,10 @@ function DetailLine({
   onAmount: (id: string, amount: Cents | null) => void
 }) {
   const [editing, setEditing] = useState(false)
-  const [value, setValue] = useState<Cents>(Math.abs(d.amount))
+  // Une ligne est une dépense si son montant prévu sort de l'argent
+  const isExpense = (d.planned ?? d.amount) < 0
+  const [text, setText] = useState(flowAmountText(d.amount, isExpense))
+  const value = parseFlowAmount(text, isExpense)
   const changed = d.planned !== undefined
   const color = d.settled ? 'text-muted' : d.amount >= 0 ? 'text-pos' : 'text-neg'
 
@@ -396,22 +399,38 @@ function DetailLine({
       <div className="space-y-2 rounded-xl bg-surface p-2.5 ring-1 ring-accent/30">
         <p className="text-xs font-semibold text-muted">
           Montant réel de « {d.label || 'Sans nom'} » ce mois-ci
-          {changed && <> (prévu : {formatEuros(Math.abs(d.planned!))})</>}
+          {changed && <> (prévu : {signedExact(d.planned!)})</>}
         </p>
         <div
           className="flex gap-2"
           onKeyDown={(e) => {
-            if (e.key === 'Enter') done(value)
+            if (e.key === 'Enter' && value !== null) done(value)
             if (e.key === 'Escape') setEditing(false)
           }}
         >
-          <div className="min-w-0 flex-1">
-            <MoneyInput value={value} onChange={setValue} />
+          <div className="relative min-w-0 flex-1">
+            <input
+              className={`${inputClass} num pr-9 ${value === null ? 'border-neg focus:border-neg focus:ring-neg/15' : ''}`}
+              inputMode="text"
+              autoFocus
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              aria-label={`Montant réel de ${d.label || 'Sans nom'}`}
+            />
+            <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted">€</span>
           </div>
-          <button type="button" onClick={() => done(value)} className="shrink-0 rounded-xl bg-accent px-3.5 text-sm font-semibold text-white dark:text-bg">
+          <button
+            type="button"
+            disabled={value === null}
+            onClick={() => value !== null && done(value)}
+            className="shrink-0 rounded-xl bg-accent px-3.5 text-sm font-semibold text-white disabled:opacity-40 dark:text-bg"
+          >
             OK
           </button>
         </div>
+        <p className="text-[11px] text-muted">
+          {isExpense ? 'Mettez « + » devant si de l’argent vous revient (ex. +20 = remboursement).' : 'Mettez « − » devant si de l’argent est sorti à la place.'}
+        </p>
         <div className="flex justify-between text-xs">
           <button type="button" onClick={() => setEditing(false)} className="font-semibold text-muted">
             Annuler
@@ -445,7 +464,7 @@ function DetailLine({
       <button
         type="button"
         onClick={() => {
-          setValue(Math.abs(d.amount))
+          setText(flowAmountText(d.amount, isExpense))
           setEditing(true)
         }}
         title="Modifier le montant de ce mois"

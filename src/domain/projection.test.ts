@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addMonths, monthDiff } from './month'
-import { parseEuros } from './money'
+import { flowAmountText, parseEuros, parseFlowAmount } from './money'
 import { installmentSchedule, paidKeys, project, setActual, setOpening, splitInstallments, toggleSettled, withNewBalance } from './projection'
 import { cushionReport, freeToSpend, whatIf } from './analysis'
 import type { Plan } from './types'
@@ -165,6 +165,18 @@ describe('projection', () => {
     expect(rows[1].details[0]).toMatchObject({ amount: -8700, planned: -10000 })
     // Remettre le prévu
     expect(project(setActual(p2, '2026-12', 'c', null), [], NOW)[1].outflows).toBe(10000)
+  })
+
+  it('montant réel inversé : +20 € sur une dépense = 20 € qui rentrent', () => {
+    const p = plan({ fixedExpenses: [{ id: 'c', label: 'Eau', monthlyAmount: 1500, startMonth: null, endMonth: null }] })
+    const rows = project(setActual(p, '2026-12', 'c', parseFlowAmount('+20', true)), [], NOW)
+    expect(rows[1].details[0]).toMatchObject({ amount: 2000, planned: -1500 })
+    expect(rows[1]).toMatchObject({ incomes: 2000, outflows: 0 })
+    expect(parseFlowAmount('20', true)).toBe(2000)
+    expect(parseFlowAmount('−5', false)).toBe(-500)
+    expect(parseFlowAmount('+abc', true)).toBeNull()
+    expect(flowAmountText(2000, true)).toBe('+20')
+    expect(flowAmountText(-1500, true)).toBe('15')
   })
 
   it('solde de début modifiable : la projection repart du solde saisi', () => {
