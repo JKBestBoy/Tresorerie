@@ -201,7 +201,7 @@ export function project(
     if (m < start || m > end) return
     const real = actuals[paidKey(m, l.sourceId)]
     if (real !== undefined && real !== Math.abs(l.amount)) {
-      l = { ...l, planned: l.amount, amount: l.amount < 0 ? -real : real }
+      l = { ...l, planned: l.amount, amount: l.amount < 0 ? -real : real, ...(real < 0 ? { reversed: true } : {}) }
     }
     const arr = lines.get(m)
     if (arr) arr.push(l)
@@ -277,18 +277,21 @@ export function project(
     if (i === 0) {
       // Mois en cours : on montre le mois entier. Début de mois (connu ou reconstitué)
       // + tout ce qui est passé + écart non prévu = solde saisi ; puis ce qui reste à venir.
-      const passed = details.filter((l) => l.settled).reduce((s, l) => s + l.amount, 0)
+      // Un montant inversé coché (ex. remboursement reçu) s'ajoute au solde : il n'est pas dans le solde saisi
+      const passed = details.filter((l) => l.settled && !l.reversed).reduce((s, l) => s + l.amount, 0)
       const known = plan.monthStart?.month === m ? plan.monthStart.amount : undefined
       opening = known ?? plan.startingCapital.amount - passed
       const gap = plan.startingCapital.amount - opening - passed
       if (gap !== 0) details = [...details, { sourceId: '__gap__', kind: 'gap', label: 'Écart non prévu', amount: gap, settled: true }]
       for (const l of details) {
+        if (l.reversed && !l.settled) continue // pas encore reçu : pas compté
         if (l.amount >= 0) incomes += l.amount
         else outflows += -l.amount
       }
     } else {
       for (const l of details) {
-        if (l.settled) continue
+        // Montant inversé : compté seulement une fois coché ; les autres lignes cochées sont déjà passées
+        if (l.reversed ? !l.settled : l.settled) continue
         if (l.amount >= 0) incomes += l.amount
         else outflows += -l.amount
       }

@@ -176,6 +176,11 @@ export interface FlowLine {
   settled: boolean
   /** Montant prévu (signé) quand le montant de ce mois a été corrigé à la main */
   planned?: Cents
+  /**
+   * Montant saisi dans le sens inverse (ex. « +20 » sur une dépense = remboursement).
+   * Il n'est compté qu'une fois coché, et s'ajoute alors au solde.
+   */
+  reversed?: boolean
 }
 
 export interface MonthRow {

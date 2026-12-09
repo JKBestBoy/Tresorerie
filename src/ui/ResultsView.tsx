@@ -388,7 +388,9 @@ function DetailLine({
   const [text, setText] = useState(flowAmountText(d.amount, isExpense))
   const value = parseFlowAmount(text, isExpense)
   const changed = d.planned !== undefined
-  const color = d.settled ? 'text-muted' : d.amount >= 0 ? 'text-pos' : 'text-neg'
+  // Montant inversé (ex. remboursement) : en attente tant qu'il n'est pas coché, puis compté
+  const counted = d.reversed ? d.settled : !d.settled
+  const color = !counted ? 'text-muted' : d.amount >= 0 ? 'text-pos' : 'text-neg'
 
   if (editing) {
     const done = (amount: Cents | null) => {
@@ -471,12 +473,16 @@ function DetailLine({
         className="num flex shrink-0 flex-col items-end rounded-md px-1.5 py-1 hover:bg-surface-2"
       >
         <span className="flex items-center gap-1">
-          <span className={`font-semibold ${color} ${d.settled ? 'line-through' : ''} ${changed ? 'underline decoration-dotted underline-offset-4' : ''}`}>
+          <span className={`font-semibold ${color} ${d.settled && !d.reversed ? 'line-through' : ''} ${changed ? 'underline decoration-dotted underline-offset-4' : ''}`}>
             {signedExact(d.amount)}
           </span>
           <Pencil size={11} className="shrink-0 text-muted/60" aria-hidden />
         </span>
-        {changed && <span className="text-[10px] leading-tight text-muted">prévu {formatEuros(Math.abs(d.planned!))}</span>}
+        {d.reversed && !d.settled ? (
+          <span className="text-[10px] leading-tight text-muted">cochez quand reçu</span>
+        ) : (
+          changed && <span className="text-[10px] leading-tight text-muted">prévu {formatEuros(Math.abs(d.planned!))}</span>
+        )}
       </button>
     </div>
   )
