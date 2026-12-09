@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { AlertTriangle, Circle, ArrowDownLeft, ArrowUpRight, CalendarClock, CheckCircle2, ChevronDown, PencilLine, RefreshCw, TrendingUp, Pencil } from 'lucide-react'
 import { investmentsSummary } from '../domain/investments'
 import type { useQuotes } from '../sync/quotes'
@@ -7,7 +7,8 @@ import { BalanceUpdate } from './BalanceUpdate'
 import { Help } from './Help'
 import { BalanceChart } from './BalanceChart'
 import { MoneyInput, inputClass } from './inputs'
-import { setActual, setOpening, startMonthOf, toggleSettled } from '../domain/projection'
+import { setActual, setOpening, startMonthOf, toggleSettled, withNewBalance } from '../domain/projection'
+import { todayISO } from '../domain/defaults'
 import { cushionReport, freeToSpend } from '../domain/analysis'
 import { flowAmountText, formatEuros, parseFlowAmount } from '../domain/money'
 import { monthLabel, monthOf } from '../domain/month'
@@ -16,6 +17,9 @@ import type { Cents, MonthRow, Plan } from '../domain/types'
 
 const eur = (c: Cents) => formatEuros(c, { round: true })
 const signed = (c: Cents) => (c > 0 ? '+' : c < 0 ? '−' : '') + eur(Math.abs(c))
+/** Solde « sur mes comptes aujourd'hui » et sa mise à jour d'un écart (cocher / décocher une ligne). */
+type BalanceCtl = { amount: Cents; adjust: (delta: Cents) => void }
+
 const signedExact = (c: Cents) => (c > 0 ? '+' : c < 0 ? '−' : '') + formatEuros(Math.abs(c))
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -44,6 +48,10 @@ export function ResultsView({
   const toggle = (month: string, id: string) => setPlan((p) => toggleSettled(p, month, id))
   const setAmount = (month: string, id: string, amount: Cents | null) => setPlan((p) => setActual(p, month, id, amount))
   const setOpeningOf = (month: string, amount: Cents | null) => setPlan((p) => setOpening(p, month, amount))
+  const balance: BalanceCtl = {
+    amount: plan.startingCapital.amount,
+    adjust: (delta) => setPlan((p) => withNewBalance(p, p.startingCapital.amount + delta, todayISO())),
+  }
   const last = rows[rows.length - 1]
   const hasData =
     plan.startingCapital.amount !== 0 ||
@@ -200,11 +208,12 @@ export function ResultsView({
               onToggle={(id) => toggle(r.month, id)}
               onAmount={(id, a) => setAmount(r.month, id, a)}
               onOpening={(a) => setOpeningOf(r.month, a)}
+              balance={balance}
             />
           ))}
         </div>
         {/* Grand écran : tableau compact */}
-        <MonthTable rows={rows} cushion={plan.safetyCushion} current={current} openAtStart={start} onToggle={toggle} onAmount={setAmount} onOpening={setOpeningOf} />
+        <MonthTable rows={rows} cushion={plan.safetyCushion} current={current} openAtStart={start} onToggle={toggle} onAmount={setAmount} onOpening={setOpeningOf} balance={balance} />
       </section>
 
       <BalanceChart rows={rows} cushion={plan.safetyCushion} />
@@ -377,10 +386,12 @@ function DetailLine({
   d,
   onToggle,
   onAmount,
+  balance,
 }: {
   d: MonthRow['details'][number]
   onToggle: (id: string) => void
   onAmount: (id: string, amount: Cents | null) => void
+  balance: BalanceCtl
 }) {
   const [editing, setEditing] = useState(false)
   // Une ligne est une dépense si son montant prévu sort de l'argent
@@ -389,13 +400,9 @@ function DetailLine({
   const value = parseFlowAmount(text, isExpense)
   const changed = d.planned !== undefined
   const color = d.settled ? 'text-muted' : d.amount >= 0 ? 'text-pos' : 'text-neg'
-  // Rappel juste après avoir coché : la ligne est alors considérée comme déjà dans le solde saisi
-  const [justChecked, setJustChecked] = useState(false)
-  useEffect(() => {
-    if (!justChecked) return
-    const t = setTimeout(() => setJustChecked(false), 9000)
-    return () => clearTimeout(t)
-  }, [justChecked])
+  // Après avoir coché (ou décoché) : proposer de mettre « sur mes comptes aujourd'hui » à jour du montant,
+  // pour que le solde de fin ne bouge pas. Écart en centimes, null = pas de question en cours.
+  const [askDelta, setAskDelta] = useState<Cents | null>(null)
 
   if (editing) {
     const done = (amount: Cents | null) => {
@@ -460,7 +467,8 @@ function DetailLine({
         aria-pressed={d.settled}
         aria-label={`${d.settled ? 'Décocher' : 'Cocher'} ${d.label}`}
         onClick={() => {
-          setJustChecked(!d.settled)
+          // Coché = l'argent est passé : il entre (ou sort) de vos comptes. Décoché = on annule.
+          setAskDelta(d.amount === 0 ? null : d.settled ? -d.amount : d.amount)
           onToggle(d.sourceId)
         }}
         className="flex min-w-0 flex-1 items-center gap-3 py-1.5 pl-1 text-left"
@@ -490,10 +498,30 @@ function DetailLine({
         {changed && <span className="text-[10px] leading-tight text-muted">prévu {formatEuros(Math.abs(d.planned!))}</span>}
       </button>
     </div>
-    {justChecked && d.settled && (
-      <p role="status" className="mb-1.5 ml-8 rounded-lg bg-accent/10 px-2 py-1 text-[11px] font-semibold text-accent">
-        {d.amount >= 0 ? 'Reçu' : 'Payé'} : pensez à mettre votre solde à jour (« Mettre à jour » en haut), sinon ce montant ne sera plus compté.
-      </p>
+    {askDelta !== null && (
+      <div role="status" className="mb-2 ml-8 space-y-1.5 rounded-xl bg-accent/10 p-2 text-xs">
+        <p className="font-semibold text-ink">
+          {askDelta > 0 ? 'Ajouter' : 'Retirer'} <span className="num">{formatEuros(Math.abs(askDelta))}</span> sur vos comptes aujourd’hui ?{' '}
+          <span className="num whitespace-nowrap text-muted">
+            {formatEuros(balance.amount)} → {formatEuros(balance.amount + askDelta)}
+          </span>
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              balance.adjust(askDelta)
+              setAskDelta(null)
+            }}
+            className="min-h-[36px] rounded-lg bg-accent px-3 font-semibold text-white dark:text-bg"
+          >
+            {askDelta > 0 ? 'Ajouter' : 'Retirer'}
+          </button>
+          <button type="button" onClick={() => setAskDelta(null)} className="min-h-[36px] rounded-lg px-3 font-semibold text-muted hover:bg-surface-2">
+            Déjà dans mon solde
+          </button>
+        </div>
+      </div>
     )}
     </div>
   )
@@ -593,6 +621,7 @@ function MonthCard({
   onToggle,
   onAmount,
   onOpening,
+  balance,
 }: {
   row: MonthRow
   cushion: Cents
@@ -601,6 +630,7 @@ function MonthCard({
   onToggle: (id: string) => void
   onAmount: (id: string, amount: Cents | null) => void
   onOpening: (amount: Cents | null) => void
+  balance: BalanceCtl
 }) {
   const [initiallyOpen] = useState(openAtStart)
   const overdrawn = r.closing < 0
@@ -649,7 +679,7 @@ function MonthCard({
           {detailItems(r, openAtStart).map((it, i) => (
             <li key={i} className="py-0.5">
               {it.kind === 'flow' ? (
-                <DetailLine d={it.d} onToggle={onToggle} onAmount={onAmount} />
+                <DetailLine d={it.d} onToggle={onToggle} onAmount={onAmount} balance={balance} />
               ) : (
                 <div className="-mx-1 mb-2.5 mt-2 rounded-xl bg-surface px-2 ring-1 ring-line">
                   <GapLine amount={it.amount} estimated={it.estimated} month={r.month} />
@@ -676,6 +706,7 @@ function MonthTable({
   onToggle,
   onAmount,
   onOpening,
+  balance,
 }: {
   rows: MonthRow[]
   cushion: Cents
@@ -684,6 +715,7 @@ function MonthTable({
   onToggle: (month: string, id: string) => void
   onAmount: (month: string, id: string, amount: Cents | null) => void
   onOpening: (month: string, amount: Cents | null) => void
+  balance: BalanceCtl
 }) {
   const [open, setOpen] = useState<Set<string>>(() => new Set([openAtStart]))
   const toggle = (m: string) =>
@@ -753,7 +785,7 @@ function MonthTable({
                         {detailItems(r, r.month === openAtStart).map((it, i) => (
                           <li key={i}>
                             {it.kind === 'flow' ? (
-                              <DetailLine d={it.d} onToggle={(id) => onToggle(r.month, id)} onAmount={(id, a) => onAmount(r.month, id, a)} />
+                              <DetailLine d={it.d} onToggle={(id) => onToggle(r.month, id)} onAmount={(id, a) => onAmount(r.month, id, a)} balance={balance} />
                             ) : (
                               <div className="-mx-1 mb-2.5 mt-2 rounded-xl bg-surface px-2 ring-1 ring-line">
                   <GapLine amount={it.amount} estimated={it.estimated} month={r.month} />
