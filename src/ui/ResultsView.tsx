@@ -7,7 +7,7 @@ import { BalanceUpdate } from './BalanceUpdate'
 import { Help } from './Help'
 import { BalanceChart } from './BalanceChart'
 import { MoneyInput, inputClass } from './inputs'
-import { setActual, setOpening, startMonthOf, toggleSettled, withNewBalance } from '../domain/projection'
+import { renameSource, setActual, setOpening, sourceLabel, startMonthOf, toggleSettled, withNewBalance } from '../domain/projection'
 import { todayISO } from '../domain/defaults'
 import { cushionReport, freeToSpend } from '../domain/analysis'
 import { flowAmountText, formatEuros, parseFlowAmount } from '../domain/money'
@@ -18,7 +18,13 @@ import type { Cents, MonthRow, Plan } from '../domain/types'
 const eur = (c: Cents) => formatEuros(c, { round: true })
 const signed = (c: Cents) => (c > 0 ? '+' : c < 0 ? '−' : '') + eur(Math.abs(c))
 /** Solde « sur mes comptes aujourd'hui » et sa mise à jour d'un écart (cocher / décocher une ligne). */
-type BalanceCtl = { amount: Cents; adjust: (delta: Cents) => void }
+type BalanceCtl = {
+  amount: Cents
+  adjust: (delta: Cents) => void
+  /** Nom d'un flux (sans « (1/3) ») et renommage, valable pour tous les mois */
+  nameOf: (id: string) => string | undefined
+  rename: (id: string, label: string) => void
+}
 
 const signedExact = (c: Cents) => (c > 0 ? '+' : c < 0 ? '−' : '') + formatEuros(Math.abs(c))
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -51,6 +57,8 @@ export function ResultsView({
   const balance: BalanceCtl = {
     amount: plan.startingCapital.amount,
     adjust: (delta) => setPlan((p) => withNewBalance(p, p.startingCapital.amount + delta, todayISO())),
+    nameOf: (id) => sourceLabel(plan, id),
+    rename: (id, label) => setPlan((p) => renameSource(p, id, label)),
   }
   const last = rows[rows.length - 1]
   const hasData =
@@ -397,6 +405,7 @@ function DetailLine({
   // Une ligne est une dépense si son montant prévu sort de l'argent
   const isExpense = (d.planned ?? d.amount) < 0
   const [text, setText] = useState(flowAmountText(d.amount, isExpense))
+  const [name, setName] = useState(balance.nameOf(d.sourceId) ?? d.label)
   const value = parseFlowAmount(text, isExpense)
   const changed = d.planned !== undefined
   const color = d.settled ? 'text-muted' : d.amount >= 0 ? 'text-pos' : 'text-neg'
@@ -405,12 +414,22 @@ function DetailLine({
   const [askDelta, setAskDelta] = useState<Cents | null>(null)
 
   if (editing) {
+    const original = balance.nameOf(d.sourceId)
     const done = (amount: Cents | null) => {
-      onAmount(d.sourceId, amount)
+      const n = name.trim()
+      if (original !== undefined && n !== '' && n !== original) balance.rename(d.sourceId, n)
+      // Nom changé seulement : ne pas figer le montant de ce mois
+      if (amount === null || amount !== parseFlowAmount(flowAmountText(d.amount, isExpense), isExpense)) onAmount(d.sourceId, amount)
       setEditing(false)
     }
     return (
       <div className="space-y-2 rounded-xl bg-surface p-2.5 ring-1 ring-accent/30">
+        {original !== undefined && (
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-muted">Nom (change dans tous les mois)</span>
+            <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+        )}
         <p className="text-xs font-semibold text-muted">
           Montant réel de « {d.label || 'Sans nom'} » ce mois-ci
           {changed && <> (prévu : {signedExact(d.planned!)})</>}
@@ -484,9 +503,10 @@ function DetailLine({
         type="button"
         onClick={() => {
           setText(flowAmountText(d.amount, isExpense))
+          setName(balance.nameOf(d.sourceId) ?? d.label)
           setEditing(true)
         }}
-        title="Modifier le montant de ce mois"
+        title="Modifier le nom ou le montant de ce mois"
         className="num flex shrink-0 flex-col items-end rounded-md px-1.5 py-1 hover:bg-surface-2"
       >
         <span className="flex items-center gap-1">

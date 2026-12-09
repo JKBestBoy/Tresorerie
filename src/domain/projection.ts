@@ -312,3 +312,21 @@ export function project(
   }
   return rows
 }
+
+/** Nom d'un flux (revenu, dépense fixe, rentrée ponctuelle ou grosse dépense), sans le « (1/3) » des échéances. */
+export function sourceLabel(plan: Plan, id: string): string | undefined {
+  const all = [...plan.incomePeriods, ...plan.fixedExpenses, ...plan.oneOffIncomes, ...plan.plannedExpenses]
+  return all.find((x) => x.id === id)?.label
+}
+
+/** Renomme un flux : le nouveau nom s'applique à tous les mois. */
+export function renameSource(plan: Plan, id: string, label: string): Plan {
+  const ren = <T extends { id: string; label: string }>(xs: T[]): T[] => xs.map((x) => (x.id === id ? { ...x, label } : x))
+  return {
+    ...plan,
+    incomePeriods: ren(plan.incomePeriods),
+    fixedExpenses: ren(plan.fixedExpenses),
+    oneOffIncomes: ren(plan.oneOffIncomes),
+    plannedExpenses: ren(plan.plannedExpenses),
+  }
+}
